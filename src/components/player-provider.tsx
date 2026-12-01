@@ -14,6 +14,8 @@ import { toast } from "sonner";
 import { PlayerBar } from "@/components/player-bar";
 import { useSidebar } from "@/components/sidebar-provider";
 import { apiPost } from "@/hooks/use-api";
+import { useMediaSession } from "@/hooks/use-media-session";
+import { usePersistent } from "@/hooks/use-persistent";
 import {
   extendPlayback,
   reorder,
@@ -88,12 +90,17 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
 
-  const [shuffle, setShuffle] = useState(false);
+  const [shuffle, setShuffle] = usePersistent("maestro.shuffle", false);
   // Read by the async full-queue load, which resolves after the click that started it.
   const shuffleRef = useRef(shuffle);
+  useEffect(() => {
+    shuffleRef.current = shuffle;
+  }, [shuffle]);
+  // Consecutive stream failures; stops auto-skip from racing through a dead library.
+  const failures = useRef(0);
   // Bumped on every new queue so a late full-queue load for an old queue is dropped.
   const queueGen = useRef(0);
-  const [repeat, setRepeat] = useState<Repeat>("off");
+  const [repeat, setRepeat] = usePersistent<Repeat>("maestro.repeat", "off");
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
   const [starred, setStarred] = useState(false);
@@ -254,12 +261,29 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     shuffleRef.current = on;
     setShuffle(on);
     setPb((p) => (p ? reorder(p, on) : p));
-  }, []);
+  }, [setShuffle]);
 
   const cycleRepeat = useCallback(
     () => setRepeat((r) => (r === "off" ? "all" : r === "all" ? "one" : "off")),
-    [],
+    [setRepeat],
   );
+
+  const onError = useCallback(() => {
+    if (!current) return;
+    failures.current += 1;
+    const skip = hasNext && failures.current < 3;
+    toast.error(`Cannot play "${current.title}"${skip ? ", skipping" : ""}`);
+    if (skip) next();
+    else setPlaying(false);
+  }, [current, hasNext, next]);
+
+  useMediaSession(current, playing, hasNext, hasPrev, {
+    onPlay: () => void audioRef.current?.play().catch(() => setPlaying(false)),
+    onPause: () => audioRef.current?.pause(),
+    onNext: next,
+    onPrev: prev,
+    onSeek: seek,
+  });
 
   const isCurrent = useCallback((id: string) => current?.id === id, [current]);
 
@@ -275,6 +299,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       <audio
         ref={audioRef}
         onPlay={() => setPlaying(true)}
+        onPlaying={() => {
+          failures.current = 0;
+        }}
+        onError={onError}
         onPause={() => setPlaying(false)}
         onEnded={onEnded}
         onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
