@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { betterAuth } from "better-auth";
 import { nextCookies } from "better-auth/next-js";
 import { genericOAuth } from "better-auth/plugins";
-import { env, isPocketIdConfigured } from "@/lib/env";
+import { env, isPasswordLoginEnabled, isPocketIdConfigured } from "@/lib/env";
 
 // During `next build` route modules are imported to collect metadata, but the
 // /data volume isn't mounted yet — use a throwaway in-memory DB so construction
@@ -46,10 +46,25 @@ export const auth = betterAuth({
 
   // Email/password is the break-glass path. Public sign-up is disabled — the
   // only local account is the env-seeded admin (see instrumentation.ts). New
-  // users otherwise arrive through PocketID.
+  // users otherwise arrive through PocketID. PASSWORD_LOGIN=off turns it off.
   emailAndPassword: {
-    enabled: true,
+    enabled: isPasswordLoginEnabled,
     disableSignUp: true,
+  },
+
+  // Defaults apply in production only; the sign-in rule is stricter for a public origin.
+  rateLimit: {
+    customRules: {
+      "/sign-in/email": { window: 60, max: 5 },
+    },
+  },
+
+  // Behind Cloudflare Tunnel every request comes from cloudflared, so the real client
+  // IP (for rate limits and session records) is in cf-connecting-ip.
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: ["cf-connecting-ip", "x-forwarded-for"],
+    },
   },
 
   // PocketID is trusted: link by verified email and auto-provision on first

@@ -6,7 +6,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth/auth-client";
 
-export function LoginForm({ pocketIdEnabled, next }: { pocketIdEnabled: boolean; next: string }) {
+export function LoginForm({
+  pocketIdEnabled,
+  passwordEnabled,
+  next,
+}: {
+  pocketIdEnabled: boolean;
+  passwordEnabled: boolean;
+  next: string;
+}) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState<"email" | "pocketid" | null>(null);
@@ -58,51 +66,61 @@ export function LoginForm({ pocketIdEnabled, next }: { pocketIdEnabled: boolean;
             {pending === "pocketid" && <Loader2 className="size-4 animate-spin" />}
             Continue with PocketID
           </Button>
-          <div className="flex items-center gap-3 text-xs text-muted-foreground">
-            <span className="h-px flex-1 bg-border" />
-            or
-            <span className="h-px flex-1 bg-border" />
-          </div>
+          {passwordEnabled && (
+            <div className="flex items-center gap-3 text-xs text-muted-foreground">
+              <span className="h-px flex-1 bg-border" />
+              or
+              <span className="h-px flex-1 bg-border" />
+            </div>
+          )}
         </>
       )}
 
-      <form onSubmit={onEmailSubmit} className="flex flex-col gap-3">
-        <label htmlFor="email" className="sr-only">
-          Email
-        </label>
-        <Input
-          id="email"
-          type="email"
-          placeholder="Email"
-          autoComplete="username"
-          required
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-        />
-        <label htmlFor="password" className="sr-only">
-          Password
-        </label>
-        <Input
-          id="password"
-          type="password"
-          placeholder="Password"
-          autoComplete="current-password"
-          required
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
+      {!passwordEnabled && error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
 
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
+      {passwordEnabled && (
+        <form onSubmit={onEmailSubmit} className="flex flex-col gap-3">
+          <label htmlFor="email" className="sr-only">
+            Email
+          </label>
+          <Input
+            id="email"
+            type="email"
+            placeholder="Email"
+            autoComplete="username"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+          <label htmlFor="password" className="sr-only">
+            Password
+          </label>
+          <Input
+            id="password"
+            type="password"
+            placeholder="Password"
+            autoComplete="current-password"
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
 
-        <Button type="submit" size="lg" className="mt-1 w-full" disabled={pending !== null}>
-          {pending === "email" && <Loader2 className="size-4 animate-spin" />}
-          Sign in
-        </Button>
-      </form>
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+
+          <Button type="submit" size="lg" className="mt-1 w-full" disabled={pending !== null}>
+            {pending === "email" && <Loader2 className="size-4 animate-spin" />}
+            Sign in
+          </Button>
+        </form>
+      )}
     </div>
   );
 }

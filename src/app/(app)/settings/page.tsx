@@ -13,7 +13,7 @@ import { ScanButton } from "@/components/scan-button";
 import { SettingsCard, Field, Stat, type FieldState } from "@/components/settings-ui";
 import { SignOutButton } from "@/components/sign-out-button";
 import { auth } from "@/lib/auth";
-import { env, isPocketIdConfigured, isWebhookEnabled } from "@/lib/env";
+import { env, isPasswordLoginEnabled, isPocketIdConfigured, isWebhookEnabled } from "@/lib/env";
 import { formatBytes, formatDuration, formatUptime } from "@/lib/format";
 import { getLibraryStats, getSystemStatus } from "@/lib/navidrome/library";
 import { getScanStatus, getServerInfo } from "@/lib/navidrome/subsonic";
@@ -87,7 +87,11 @@ function AccountSection({
           value={isPocketIdConfigured ? "enabled" : "not configured"}
         />
         <Field label="Public sign-up" state="off" value="disabled" />
-        <Field label="Email / password" state="ok" value="break-glass admin" />
+        <Field
+          label="Email / password"
+          state={isPasswordLoginEnabled ? "ok" : "off"}
+          value={isPasswordLoginEnabled ? "break-glass admin" : "off (PocketID only)"}
+        />
       </SettingsCard>
     </Section>
   );

@@ -45,6 +45,9 @@ const schema = z.object({
   POCKETID_ISSUER_URL: z.string().default(""),
   POCKETID_CLIENT_ID: z.string().default(""),
   POCKETID_CLIENT_SECRET: z.string().default(""),
+  // "off" hides and disables email/password sign-in, so PocketID is the only way in.
+  // Ignored (stays on) until PocketID is configured, so a typo cannot lock you out.
+  PASSWORD_LOGIN: z.enum(["on", "off"]).default("on"),
 
   // --- Caching ---
   // How long Navidrome reads are cached (seconds). Busted immediately on any
@@ -120,6 +123,9 @@ export const isPocketIdConfigured =
   env.POCKETID_ISSUER_URL.length > 0 &&
   env.POCKETID_CLIENT_ID.length > 0 &&
   env.POCKETID_CLIENT_SECRET.length > 0;
+
+/** Email/password sign-in; only switchable off when PocketID can take over. */
+export const isPasswordLoginEnabled = env.PASSWORD_LOGIN === "on" || !isPocketIdConfigured;
 
 /** True when a seed admin should be provisioned on boot. */
 export const hasSeedAdmin = env.ADMIN_EMAIL.length > 0 && env.ADMIN_PASSWORD.length > 0;

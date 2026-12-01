@@ -6,7 +6,7 @@ import { LoginForm } from "@/components/login-form";
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { auth } from "@/lib/auth";
-import { isPocketIdConfigured } from "@/lib/env";
+import { isPasswordLoginEnabled, isPocketIdConfigured } from "@/lib/env";
 
 // Re-render per request so the background photo is re-picked on every reload.
 export const dynamic = "force-dynamic";
@@ -81,7 +81,11 @@ export default async function LoginPage({
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">Sign in to continue.</p>
         <div className="mt-8">
-          <LoginForm pocketIdEnabled={isPocketIdConfigured} next={safeNext(next)} />
+          <LoginForm
+            pocketIdEnabled={isPocketIdConfigured}
+            passwordEnabled={isPasswordLoginEnabled}
+            next={safeNext(next)}
+          />
         </div>
       </div>
     </div>
