@@ -19,11 +19,14 @@ export async function seedAdmin(): Promise<void> {
   const existing = await ctx.internalAdapter.findUserByEmail(email);
   if (existing) return;
 
-  const user = await ctx.internalAdapter.createUser({
-    email,
-    name: env.ADMIN_NAME,
-    emailVerified: true,
-  });
+  const user = await ctx.internalAdapter.createUser(
+    {
+      email,
+      name: env.ADMIN_NAME,
+      emailVerified: true,
+    },
+    { method: "admin" },
+  );
 
   const hash = await ctx.password.hash(env.ADMIN_PASSWORD);
   await ctx.internalAdapter.linkAccount({

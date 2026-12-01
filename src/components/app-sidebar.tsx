@@ -83,6 +83,8 @@ export function AppSidebar({ playlists, username }: { playlists: Playlist[]; use
 
   async function signOut() {
     await authClient.signOut();
+    // Full reload on purpose: drops the player, caches and other client state of the old session.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.assign("/login");
   }
 

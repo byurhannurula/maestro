@@ -32,7 +32,8 @@ library actually needs:
 - **Clean up** — find never-played dead weight and duplicate copies, then **delete for real**
   (Navidrome only ever mounts music read-only).
 
-Playback stays where it's good — Feishin, the Navidrome web UI, or any Subsonic app.
+A built-in player covers quick listens; long sessions stay where they are good — Feishin, the
+Navidrome web UI, or any Subsonic app.
 
 ## Features
 
@@ -59,11 +60,13 @@ Playback stays where it's good — Feishin, the Navidrome web UI, or any Subsoni
   - cover + "in library?" match flag; one-click download of the new ones through the
     import pipeline. Needs `LISTENBRAINZ_USER` (public); Last.fm sections need
     `LASTFM_API_KEY` (read-only, no secret).
-- **Preview player** — 30-second Deezer previews in Discovery and the import review
-  flow; full playback stays in Feishin / the Navidrome web UI / any Subsonic client.
+- **Player** — streams library tracks from Navidrome and plays 30-second Deezer previews in
+  Discovery and import review. Shuffle and repeat cover the whole filtered list, not only the
+  rows on screen. Lock-screen and media-key controls on phones and desktops.
 - **Webhook ingest** — `POST /api/webhook/import` with a shared secret (Shazam → iOS
   Shortcut → auto-download into a playlist). Machine-to-machine; excluded from the cookie
-  gate in `proxy.ts` and authed by `WEBHOOK_SECRET`.
+  gate in `proxy.ts`, authed by `WEBHOOK_SECRET`, and locked per IP after repeated bad
+  secrets. See [Remote access](#remote-access-shazam-from-anywhere) to reach it without a VPN.
 
 ## How it works
 
@@ -155,6 +158,7 @@ Everything is env-driven (see [`.env.example`](./.env.example)); nothing is hard
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` / `ADMIN_NAME` | Seed break-glass admin on first boot (blank = skip)                                                                     | — / — / `Admin`                          |
 | `POCKETID_ISSUER_URL`                           | PocketID base URL (OIDC discovery derived from it)                                                                      | —                                        |
 | `POCKETID_CLIENT_ID` / `POCKETID_CLIENT_SECRET` | PocketID OAuth client                                                                                                   | —                                        |
+| `PASSWORD_LOGIN`                                | `off` disables email/password sign-in (PocketID only); ignored until PocketID is configured                             | `on`                                     |
 | `CACHE_TTL_SECONDS`                             | How long Navidrome reads are cached (busted on any change)                                                              | `86400`                                  |
 | `DEFAULT_PAGE_SIZE`                             | Initial fetch / default rows per page                                                                                   | `25`                                     |
 | `CLEANUP_MIN_AGE_DAYS`                          | Cleanup hides never-played tracks newer than this (UI-tunable, `0` = off)                                               | `30`                                     |
@@ -168,9 +172,55 @@ Everything is env-driven (see [`.env.example`](./.env.example)); nothing is hard
 ### Authentication
 
 Access is delegated to **PocketID** — register an OIDC client with the callback URL
-`${BETTER_AUTH_URL}/api/auth/oauth2/callback/pocketid`, then allow your user/group on that client.
+`${BETTER_AUTH_URL}/api/auth/callback/pocketid`, then allow your user/group on that client.
 Any PocketID-permitted user auto-provisions on first login. The env-seeded **admin** is the
 break-glass fallback for when PocketID is unavailable. Public sign-up is disabled.
+
+Set `PASSWORD_LOGIN=off` to remove the email/password form and endpoint, so PocketID is the only way
+in. Maestro keeps password sign-in on while PocketID is not configured, so you cannot lock yourself
+out. Sign-in is rate-limited (5 attempts per minute per IP).
+
+> **Upgrading from v0.7 or earlier:** the PocketID callback moved from
+> `/api/auth/oauth2/callback/pocketid` to `/api/auth/callback/pocketid`. Update the redirect URI on
+> the PocketID client before you deploy.
+
+## Remote access (Shazam from anywhere)
+
+The Shazam Shortcut needs to reach the webhook from a phone on mobile data. A VPN that must start
+first (Tailscale on-demand) fails without a visible prompt from inside a Shortcut. The simpler path
+is to publish **only the webhook path** through a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/):
+the rest of Maestro stays private on your LAN or tailnet.
+
+1. Create a tunnel and run `cloudflared` next to Maestro (same Docker network).
+2. Route one hostname to Maestro, limited to the webhook path, with a 404 catch-all:
+
+   ```yaml
+   # cloudflared config.yml (in the dashboard: Public hostname → Path = ^/api/webhook/import$)
+   ingress:
+     - hostname: hook.example.com
+       path: ^/api/webhook/import$
+       service: http://maestro:4544
+     - service: http_status:404
+   ```
+
+3. Set a long `WEBHOOK_SECRET` (`openssl rand -hex 32`).
+4. In the iOS Shortcut, after **Shazam It**, add **Get Contents of URL**:
+   - URL `https://hook.example.com/api/webhook/import`, method `POST`
+   - Header `Authorization: Bearer <WEBHOOK_SECRET>` (do not put the secret in the URL; URLs
+     end up in tunnel logs)
+   - Request body JSON: `artist` = Shazam artist, `title` = Shazam title
+   - Optional: **Show Notification** with the response's `tracks` value
+
+The endpoint answers `202` with the queued tracks, `401` for a wrong secret, and `429` after 10
+wrong secrets from one IP in 15 minutes. Optionally add a Cloudflare WAF rate-limit rule on the
+hostname as a second layer.
+
+**Exposing the whole app** (to listen from anywhere) is possible with the same tunnel. Put
+[Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/policies/access/) in front of
+the hostname with PocketID as the identity provider, add a separate Access application with a
+**Bypass** policy for `/api/webhook/import`, set `BETTER_AUTH_URL` to the public origin, and set
+`PASSWORD_LOGIN=off`. Check Cloudflare's terms for your plan before you stream large volumes of audio
+through it.
 
 ## Roadmap
 
@@ -185,10 +235,12 @@ break-glass fallback for when PocketID is unavailable. Public sign-up is disable
 - [x] Settings (health, library stats, scanner, storage/trash)
 - [x] Auth — better-auth + PocketID + break-glass admin
 - [x] Keyboard shortcuts + installable PWA
+- [x] Music Folder Browser — browse the real `./music` tree, trash management, drag/drop
+- [x] Built-in player — full-list shuffle/repeat, media keys, lock-screen controls
+- [x] Webhook ingest (Shazam → iOS Shortcut) with per-IP lockout
 
 **Planned**
 
-- [ ] Music Folder Browser — browse the real `./music` tree, delete straight from disk
 - [ ] Duplicate detection — stronger layers (ISRC / MusicBrainz ID, byte-identical file hash)
 - [ ] **Spotify import** — first-timer migration path off Spotify to self-hosted. Two
       input modes (landed in this order): (1) paste/drop an exported Spotify playlist JSON

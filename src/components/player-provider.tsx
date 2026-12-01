@@ -14,6 +14,16 @@ import { toast } from "sonner";
 import { PlayerBar } from "@/components/player-bar";
 import { useSidebar } from "@/components/sidebar-provider";
 import { apiPost } from "@/hooks/use-api";
+import { useMediaSession } from "@/hooks/use-media-session";
+import { usePersistent } from "@/hooks/use-persistent";
+import {
+  extendPlayback,
+  reorder,
+  startPlayback,
+  stepBack,
+  stepForward,
+  type Playback,
+} from "@/lib/player-queue";
 
 /**
  * A single global audio player for the whole app. One <audio> element lives
@@ -42,13 +52,20 @@ export interface PlayerTrack {
   source: "library" | "preview";
 }
 
+/**
+ * Resolves the complete list a visible queue was cut from (e.g. every song that matches
+ * the table's filters, not only the rows scrolled into view). Playback starts at once
+ * with the visible rows; the queue grows when this resolves.
+ */
+export type LoadFullQueue = () => Promise<PlayerTrack[]>;
+
 interface PlayerContextValue {
   current: PlayerTrack | null;
   playing: boolean;
   /** Play a track; pass the surrounding list to enable prev/next + autoplay. */
-  play: (track: PlayerTrack, queue?: PlayerTrack[]) => void;
+  play: (track: PlayerTrack, queue?: PlayerTrack[], loadFull?: LoadFullQueue) => void;
   /** Play/pause toggle for a track (starts it, with optional queue, if new). */
-  toggle: (track: PlayerTrack, queue?: PlayerTrack[]) => void;
+  toggle: (track: PlayerTrack, queue?: PlayerTrack[], loadFull?: LoadFullQueue) => void;
   stop: () => void;
   /** True when `id` is the loaded track. */
   isCurrent: (id: string) => boolean;
@@ -56,31 +73,12 @@ interface PlayerContextValue {
 
 type Repeat = "off" | "all" | "one";
 
-interface Playback {
-  queue: PlayerTrack[];
-  /** Play order into `queue` — identity when linear, shuffled when shuffle is on. */
-  order: number[];
-  /** Position within `order`. */
-  pos: number;
-}
-
 const PlayerContext = createContext<PlayerContextValue | null>(null);
 
 export function usePlayer(): PlayerContextValue {
   const ctx = useContext(PlayerContext);
   if (!ctx) throw new Error("usePlayer must be used within <PlayerProvider>");
   return ctx;
-}
-
-/** Fisher–Yates over indices, with `first` placed at the front (stays current). */
-function shuffledOrder(n: number, first: number): number[] {
-  const rest = [];
-  for (let i = 0; i < n; i++) if (i !== first) rest.push(i);
-  for (let i = rest.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [rest[i], rest[j]] = [rest[j], rest[i]];
-  }
-  return [first, ...rest];
 }
 
 export function PlayerProvider({ children }: { children: ReactNode }) {
@@ -92,8 +90,17 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
 
-  const [shuffle, setShuffle] = useState(false);
-  const [repeat, setRepeat] = useState<Repeat>("off");
+  const [shuffle, setShuffle] = usePersistent("maestro.shuffle", false);
+  // Read by the async full-queue load, which resolves after the click that started it.
+  const shuffleRef = useRef(shuffle);
+  useEffect(() => {
+    shuffleRef.current = shuffle;
+  }, [shuffle]);
+  // Consecutive stream failures; stops auto-skip from racing through a dead library.
+  const failures = useRef(0);
+  // Bumped on every new queue so a late full-queue load for an old queue is dropped.
+  const queueGen = useRef(0);
+  const [repeat, setRepeat] = usePersistent<Repeat>("maestro.repeat", "off");
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
   const [starred, setStarred] = useState(false);
@@ -169,39 +176,38 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
   }, [current, starred]);
 
-  const startQueue = useCallback(
-    (track: PlayerTrack, queue: PlayerTrack[] | undefined, shuffleNow: boolean) => {
-      const q = queue && queue.length ? queue : [track];
-      const start = Math.max(
-        0,
-        q.findIndex((t) => t.id === track.id),
-      );
-      const order = shuffleNow ? shuffledOrder(q.length, start) : q.map((_, i) => i);
-      const pos = shuffleNow ? 0 : start;
-      setPb({ queue: q, order, pos });
+  const play = useCallback(
+    (track: PlayerTrack, queue?: PlayerTrack[], loadFull?: LoadFullQueue) => {
+      const gen = ++queueGen.current;
+      setPb(startPlayback(track, queue, shuffleRef.current));
+      if (!loadFull) return;
+      loadFull()
+        .then((full) => {
+          if (gen !== queueGen.current || full.length <= (queue?.length ?? 0)) return;
+          setPb((p) => (p ? extendPlayback(p, full, shuffleRef.current) : p));
+        })
+        .catch(() => {
+          /* keep playing the visible rows */
+        });
     },
     [],
   );
 
-  const play = useCallback(
-    (track: PlayerTrack, queue?: PlayerTrack[]) => startQueue(track, queue, shuffle),
-    [startQueue, shuffle],
-  );
-
   const toggle = useCallback(
-    (track: PlayerTrack, queue?: PlayerTrack[]) => {
+    (track: PlayerTrack, queue?: PlayerTrack[], loadFull?: LoadFullQueue) => {
       const a = audioRef.current;
       if (a && current?.id === track.id) {
         if (a.paused) void a.play().catch(() => setPlaying(false));
         else a.pause();
       } else {
-        startQueue(track, queue, shuffle);
+        play(track, queue, loadFull);
       }
     },
-    [current, startQueue, shuffle],
+    [current, play],
   );
 
   const stop = useCallback(() => {
+    queueGen.current++;
     const a = audioRef.current;
     if (a) {
       a.pause();
@@ -221,12 +227,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const next = useCallback(() => {
-    setPb((prev) => {
-      if (!prev) return prev;
-      if (prev.pos < prev.order.length - 1) return { ...prev, pos: prev.pos + 1 };
-      if (repeat === "all") return { ...prev, pos: 0 };
-      return prev;
-    });
+    setPb((p) => (p ? stepForward(p, repeat === "all") : p));
   }, [repeat]);
 
   const prev = useCallback(() => {
@@ -236,15 +237,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       a.currentTime = 0;
       return;
     }
-    setPb((p) => {
-      if (!p) return p;
-      if (p.pos > 0) return { ...p, pos: p.pos - 1 };
-      if (repeat === "all") return { ...p, pos: p.order.length - 1 };
-      // At the very start with no wrap — just restart.
+    if (pb && pb.pos === 0 && repeat !== "all") {
       if (a) a.currentTime = 0;
-      return p;
-    });
-  }, [repeat]);
+      return;
+    }
+    setPb((p) => (p ? stepBack(p, repeat === "all") : p));
+  }, [pb, repeat]);
 
   const onEnded = useCallback(() => {
     const a = audioRef.current;
@@ -259,24 +257,33 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   // Re-shuffle (or restore linear order) in place, keeping the current track.
   const toggleShuffle = useCallback(() => {
-    setShuffle((on) => {
-      const nextOn = !on;
-      setPb((p) => buildShuffledOrder(p, nextOn));
-      return nextOn;
-    });
-  }, []);
-
-  function buildShuffledOrder(p: Playback | null, shuffleOn: boolean): Playback | null {
-    if (!p) return p;
-    const cur = p.order[p.pos];
-    const order = shuffleOn ? shuffledOrder(p.queue.length, cur) : p.queue.map((_, i) => i);
-    return { ...p, order, pos: shuffleOn ? 0 : cur };
-  }
+    const on = !shuffleRef.current;
+    shuffleRef.current = on;
+    setShuffle(on);
+    setPb((p) => (p ? reorder(p, on) : p));
+  }, [setShuffle]);
 
   const cycleRepeat = useCallback(
     () => setRepeat((r) => (r === "off" ? "all" : r === "all" ? "one" : "off")),
-    [],
+    [setRepeat],
   );
+
+  const onError = useCallback(() => {
+    if (!current) return;
+    failures.current += 1;
+    const skip = hasNext && failures.current < 3;
+    toast.error(`Cannot play "${current.title}"${skip ? ", skipping" : ""}`);
+    if (skip) next();
+    else setPlaying(false);
+  }, [current, hasNext, next]);
+
+  useMediaSession(current, playing, hasNext, hasPrev, {
+    onPlay: () => void audioRef.current?.play().catch(() => setPlaying(false)),
+    onPause: () => audioRef.current?.pause(),
+    onNext: next,
+    onPrev: prev,
+    onSeek: seek,
+  });
 
   const isCurrent = useCallback((id: string) => current?.id === id, [current]);
 
@@ -292,6 +299,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       <audio
         ref={audioRef}
         onPlay={() => setPlaying(true)}
+        onPlaying={() => {
+          failures.current = 0;
+        }}
+        onError={onError}
         onPause={() => setPlaying(false)}
         onEnded={onEnded}
         onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}

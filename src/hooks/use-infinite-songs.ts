@@ -17,6 +17,44 @@ export interface SongQueryParams {
   pageSize: number;
 }
 
+const FULL_PAGE = 500; // the /api/songs per-request cap
+const FULL_CAP = 20_000;
+
+function songsUrl(p: SongQueryParams, start: number, end: number): string {
+  const qp = new URLSearchParams({
+    start: String(start),
+    end: String(end),
+    sort: p.sort,
+    order: p.order,
+  });
+  const term = p.search.trim();
+  if (term) qp.set("search", term);
+  if (p.playlistId) qp.set("playlist", p.playlistId);
+  if (p.favoritesOnly) qp.set("favorites", "1");
+  if (p.unplayedOnly) {
+    qp.set("unplayed", "1");
+    if (p.staleDays > 0) qp.set("staleDays", String(p.staleDays));
+  }
+  return `/api/songs?${qp.toString()}`;
+}
+
+/** Every song that matches the query, in table order and deduped (for the play queue). */
+export async function fetchAllMatching(p: SongQueryParams): Promise<Song[]> {
+  const out: Song[] = [];
+  const seen = new Set<string>();
+  for (let start = 0; start < FULL_CAP; start += FULL_PAGE) {
+    const data = await apiJson<SongsResult>(songsUrl(p, start, start + FULL_PAGE));
+    for (const s of data.songs) {
+      if (!seen.has(s.id)) {
+        seen.add(s.id);
+        out.push(s);
+      }
+    }
+    if (data.songs.length < FULL_PAGE) break;
+  }
+  return out;
+}
+
 /**
  * Server-driven, deduped, infinite-scroll song loading. Re-queries from the top
  * whenever the query params change; `loadMore()` appends the next page. The
@@ -44,24 +82,21 @@ export function useInfiniteSongs(initial: SongsResult, params: SongQueryParams) 
       inFlight.current = true;
 
       const start = reset ? 0 : serverOffset.current;
-      const qp = new URLSearchParams({
-        start: String(start),
-        end: String(start + pageSize),
+      const term = search.trim();
+      const query = {
         sort,
         order,
-      });
-      const term = search.trim();
-      if (term) qp.set("search", term);
-      if (playlistId) qp.set("playlist", playlistId);
-      if (favoritesOnly) qp.set("favorites", "1");
-      if (unplayedOnly) {
-        qp.set("unplayed", "1");
-        if (staleDays > 0) qp.set("staleDays", String(staleDays));
-      }
+        search,
+        playlistId,
+        favoritesOnly,
+        unplayedOnly,
+        staleDays,
+        pageSize,
+      };
 
       setLoading(true);
       try {
-        const data = await apiJson<SongsResult>(`/api/songs?${qp.toString()}`);
+        const data = await apiJson<SongsResult>(songsUrl(query, start, start + pageSize));
 
         if (reset) {
           seenIds.current = new Set(data.songs.map((s) => s.id));

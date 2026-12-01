@@ -2,7 +2,7 @@
 
 import { Music, Pause, Play } from "lucide-react";
 import { useState } from "react";
-import { usePlayer, type PlayerTrack } from "@/components/player-provider";
+import { usePlayer, type LoadFullQueue, type PlayerTrack } from "@/components/player-provider";
 import { libraryTrack } from "@/lib/player-track";
 import { cn } from "@/lib/utils";
 import type { Song } from "@/lib/types";
@@ -11,10 +11,12 @@ import type { Song } from "@/lib/types";
 export function SongCover({
   song,
   queue,
+  loadFullQueue,
   size = 44,
 }: {
   song: Song;
   queue: PlayerTrack[];
+  loadFullQueue?: LoadFullQueue;
   size?: number;
 }) {
   const [failed, setFailed] = useState(false);
@@ -24,7 +26,7 @@ export function SongCover({
 
   return (
     <button
-      onClick={() => player.toggle(libraryTrack(song), queue)}
+      onClick={() => player.toggle(libraryTrack(song), queue, loadFullQueue)}
       aria-label={playing ? `Pause ${song.title}` : `Play ${song.title}`}
       className="group/cover relative shrink-0 overflow-hidden rounded bg-muted"
       style={{ width: size, height: size }}

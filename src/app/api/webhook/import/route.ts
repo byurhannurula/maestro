@@ -5,6 +5,7 @@ import { parseImportList } from "@/lib/import/parse";
 import { createBatch } from "@/lib/import/store";
 import { runBatch } from "@/lib/import/worker";
 import { getPlaylists } from "@/lib/navidrome/subsonic";
+import { clientIp, FailureLimiter } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -24,7 +25,15 @@ export const runtime = "nodejs";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
-/** Pull the caller's secret from Authorization: Bearer, header, or ?secret=. */
+// The endpoint may be public (Cloudflare Tunnel); slow down secret guessing per IP.
+const badSecret = new FailureLimiter(10, 15 * 60_000);
+// A Shazam line is tiny; refuse large bodies before parsing them.
+const MAX_BODY_BYTES = 16 * 1024;
+
+/**
+ * Pull the caller's secret from Authorization: Bearer, header, or ?secret=. Prefer a
+ * header: a query secret ends up in proxy and tunnel access logs.
+ */
 function providedSecret(req: NextRequest): string {
   const auth = req.headers.get("authorization") ?? "";
   if (auth.toLowerCase().startsWith("bearer ")) return auth.slice(7).trim();
@@ -80,8 +89,17 @@ export async function POST(req: NextRequest) {
   if (!env.WEBHOOK_SECRET) {
     return NextResponse.json({ error: "webhook disabled (set WEBHOOK_SECRET)" }, { status: 503 });
   }
+  const ip = clientIp(req.headers);
+  if (badSecret.blocked(ip)) {
+    return NextResponse.json({ error: "too many failed attempts" }, { status: 429 });
+  }
   if (!secretOk(providedSecret(req))) {
+    badSecret.fail(ip);
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  }
+  badSecret.reset(ip);
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) {
+    return NextResponse.json({ error: "body too large" }, { status: 413 });
   }
   if (!isNavidromeConfigured) {
     return NextResponse.json({ error: "Navidrome not configured" }, { status: 400 });

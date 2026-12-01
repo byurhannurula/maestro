@@ -80,14 +80,14 @@ export function PlayerBar({
   return (
     <div
       className={cn(
-        "fixed bottom-0 right-0 left-0 z-40 border-t border-border bg-card/95 backdrop-blur transition-[left] duration-200 ease-in-out supports-backdrop-filter:bg-card/80",
+        "fixed bottom-0 right-0 left-0 z-40 pb-[env(safe-area-inset-bottom)] border-t border-border bg-card/95 backdrop-blur transition-[left] duration-200 ease-in-out supports-backdrop-filter:bg-card/80",
         !collapsed && "md:left-72",
       )}
     >
       <div className="flex h-17.25 items-center gap-3 px-3 sm:px-4">
         {/* ── Left: cover + title/artist + favourite ─────────────── */}
         <div className="flex min-w-0 flex-1 items-center gap-3">
-          <div className="size-12 shrink-0 overflow-hidden rounded bg-muted">
+          <div className="size-10 shrink-0 overflow-hidden rounded bg-muted sm:size-12">
             {coverSrc ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={coverSrc} alt="" className="h-full w-full object-cover" />
@@ -98,7 +98,7 @@ export function PlayerBar({
             )}
           </div>
 
-          <div className="hidden min-w-0 sm:block">
+          <div className="min-w-0">
             <div className="truncate text-sm font-medium">{current.title}</div>
             {current.artist && (
               <div className="truncate text-xs text-muted-foreground">{current.artist}</div>
@@ -110,7 +110,7 @@ export function PlayerBar({
               onClick={onToggleStar}
               aria-label={starred ? "Unfavourite" : "Favourite"}
               aria-pressed={starred}
-              className="shrink-0 transition-colors"
+              className="hidden shrink-0 transition-colors sm:block"
             >
               <Heart
                 className={cn(
@@ -151,7 +151,9 @@ export function PlayerBar({
             onChange={(e) => onSeek(Number(e.target.value))}
             aria-label="Seek"
             className={cn(
-              "h-1 w-40 cursor-pointer appearance-none rounded-full bg-muted sm:w-56 md:w-72 lg:w-96",
+              // Phones: a full-width line along the top edge, so the controls keep their room.
+              "absolute inset-x-0 top-0 h-1 w-full cursor-pointer appearance-none bg-muted",
+              "sm:static sm:w-56 sm:rounded-full md:w-72 lg:w-96",
               "[&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none",
               "[&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-primary",
               "[&::-moz-range-thumb]:size-3 [&::-moz-range-thumb]:rounded-full",
@@ -238,7 +240,7 @@ function TransportControls({
         aria-pressed={shuffle}
         title="Shuffle"
         className={cn(
-          "hidden rounded-md p-1.5 transition-colors hover:text-foreground sm:block",
+          "rounded-md p-1.5 transition-colors hover:text-foreground",
           shuffle ? "text-primary" : "text-muted-foreground",
         )}
       >
@@ -255,7 +257,7 @@ function TransportControls({
       <button
         onClick={onTogglePlay}
         aria-label={playing ? "Pause" : "Play"}
-        className="flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground transition-transform hover:scale-105"
+        className="flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground transition-transform motion-safe:hover:scale-105"
       >
         {playing ? (
           <Pause className="size-4 fill-current" />
@@ -276,7 +278,7 @@ function TransportControls({
         aria-label={`Repeat: ${repeat}`}
         title={`Repeat: ${repeat}`}
         className={cn(
-          "hidden rounded-md p-1.5 transition-colors hover:text-foreground sm:block",
+          "rounded-md p-1.5 transition-colors hover:text-foreground",
           repeat === "off" ? "text-muted-foreground" : "text-primary",
         )}
       >
