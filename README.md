@@ -168,7 +168,7 @@ Everything is env-driven (see [`.env.example`](./.env.example)); nothing is hard
 ### Authentication
 
 Access is delegated to **PocketID** — register an OIDC client with the callback URL
-`${BETTER_AUTH_URL}/api/auth/oauth2/callback/pocketid`, then allow your user/group on that client.
+`${BETTER_AUTH_URL}/api/auth/callback/pocketid`, then allow your user/group on that client.
 Any PocketID-permitted user auto-provisions on first login. The env-seeded **admin** is the
 break-glass fallback for when PocketID is unavailable. Public sign-up is disabled.
 

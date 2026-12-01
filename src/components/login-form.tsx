@@ -32,8 +32,8 @@ export function LoginForm({ pocketIdEnabled, next }: { pocketIdEnabled: boolean;
   async function onPocketId() {
     setError(null);
     setPending("pocketid");
-    const { error } = await authClient.signIn.oauth2({
-      providerId: "pocketid",
+    const { error } = await authClient.signIn.social({
+      provider: "pocketid",
       callbackURL: next,
     });
     // On success the browser is redirected to PocketID, so this only runs on error.
