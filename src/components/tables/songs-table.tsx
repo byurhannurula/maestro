@@ -28,7 +28,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useCreatePlaylist } from "@/hooks/use-create-playlist";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
-import { useInfiniteSongs } from "@/hooks/use-infinite-songs";
+import { fetchAllMatching, useInfiniteSongs } from "@/hooks/use-infinite-songs";
 import { usePersistent } from "@/hooks/use-persistent";
 import { useRowSelection } from "@/hooks/use-row-selection";
 import { useViewportWidth } from "@/hooks/use-viewport-width";
@@ -40,6 +40,7 @@ import {
   confirmDelete as deleteSongs,
   removeFromPlaylist,
 } from "@/lib/song-mutations";
+import type { LoadFullQueue } from "@/components/player-provider";
 import type { ColId } from "@/components/tables/songs-table-columns";
 import type { Playlist, SongSortKey, SongsResult } from "@/lib/types";
 
@@ -94,8 +95,8 @@ export function SongsTable({
     true,
   );
 
-  const { songs, setSongs, total, source, loading, reachedEnd, loadMore, reload } =
-    useInfiniteSongs(initial, {
+  const query = useMemo(
+    () => ({
       sort,
       order,
       search,
@@ -104,7 +105,12 @@ export function SongsTable({
       unplayedOnly,
       staleDays,
       pageSize,
-    });
+    }),
+    [sort, order, search, playlistId, favoritesOnly, unplayedOnly, staleDays, pageSize],
+  );
+
+  const { songs, setSongs, total, source, loading, reachedEnd, loadMore, reload } =
+    useInfiniteSongs(initial, query);
 
   const [stars, setStars] = useState<Record<string, boolean>>({});
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -115,16 +121,7 @@ export function SongsTable({
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const { selected, setSelected, selectRow, allSelected, someSelected, selectedSongs } =
-    useRowSelection(songs, {
-      sort,
-      order,
-      search,
-      playlistId,
-      favoritesOnly,
-      unplayedOnly,
-      staleDays,
-      pageSize,
-    });
+    useRowSelection(songs, query);
 
   const vw = useViewportWidth();
   const autoHidden = useMemo(() => {
@@ -150,6 +147,13 @@ export function SongsTable({
     () => songs.map((s) => libraryTrack(s, stars[s.id] ?? s.starred)),
     [songs, stars],
   );
+
+  // Play/shuffle must cover every matching song, not only the rows loaded by infinite scroll.
+  const loadFullQueue = useMemo<LoadFullQueue | undefined>(() => {
+    if (reachedEnd) return undefined;
+    return async () =>
+      (await fetchAllMatching(query)).map((s) => libraryTrack(s, stars[s.id] ?? s.starred));
+  }, [query, reachedEnd, stars]);
 
   // eslint-disable-next-line react-hooks/incompatible-library
   const rowVirtualizer = useVirtualizer({
@@ -287,6 +291,7 @@ export function SongsTable({
               isSelected={selected.has(songs[vi.index].id)}
               starOn={stars[songs[vi.index].id] ?? songs[vi.index].starred}
               playerQueue={playerQueue}
+              loadFullQueue={loadFullQueue}
               visibleCols={visibleCols}
               gridTemplateColumns={gridTemplateColumns}
               rowHeight={rowHeight}

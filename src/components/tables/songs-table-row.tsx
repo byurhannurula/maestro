@@ -8,7 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { formatDuration, relativeTime } from "@/lib/format";
 import { toggleHeart } from "@/lib/song-mutations";
 import { cn } from "@/lib/utils";
-import type { PlayerTrack } from "@/components/player-provider";
+import type { LoadFullQueue, PlayerTrack } from "@/components/player-provider";
 import type { Col } from "@/components/tables/songs-table-columns";
 import type { Song } from "@/lib/types";
 
@@ -44,6 +44,7 @@ export function SongRow({
   isSelected,
   starOn,
   playerQueue,
+  loadFullQueue,
   visibleCols,
   gridTemplateColumns,
   rowHeight,
@@ -62,6 +63,7 @@ export function SongRow({
   isSelected: boolean;
   starOn: boolean;
   playerQueue: PlayerTrack[];
+  loadFullQueue?: LoadFullQueue;
   visibleCols: Col[];
   gridTemplateColumns: string;
   rowHeight: number;
@@ -91,7 +93,7 @@ export function SongRow({
         />
       </div>
       <div className="flex justify-center">
-        <SongCover song={song} queue={playerQueue} />
+        <SongCover song={song} queue={playerQueue} loadFullQueue={loadFullQueue} />
       </div>
       {visibleCols.map((col) =>
         col.id === "title" && combineArtist ? (
