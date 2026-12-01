@@ -139,6 +139,10 @@ export async function createPlaylist(name: string): Promise<string> {
   return res.playlist?.id ?? "";
 }
 
+export async function renamePlaylist(id: string, name: string): Promise<void> {
+  await call(UPDATE_PLAYLIST, { playlistId: id, name });
+}
+
 export async function deletePlaylist(id: string): Promise<void> {
   await call("deletePlaylist.view", { id });
 }
