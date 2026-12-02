@@ -115,6 +115,8 @@ export interface DeezerTrack {
   preview?: string;
   /** Album cover URL. */
   cover?: string;
+  album?: string;
+  durationSecs?: number;
 }
 
 interface RawSearchResult {
@@ -124,7 +126,8 @@ interface RawSearchResult {
     artist?: { name?: string };
     link?: string;
     preview?: string;
-    album?: { cover_medium?: string; cover?: string };
+    duration?: number;
+    album?: { title?: string; cover_medium?: string; cover?: string };
   }>;
 }
 
@@ -142,6 +145,8 @@ export async function searchTrack(term: string, limit = 5): Promise<DeezerTrack[
     link: t.link ?? `https://www.deezer.com/track/${t.id}`,
     preview: t.preview || undefined,
     cover: t.album?.cover_medium ?? t.album?.cover ?? undefined,
+    album: t.album?.title || undefined,
+    durationSecs: t.duration || undefined,
   }));
 }
 

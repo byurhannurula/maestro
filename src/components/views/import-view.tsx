@@ -12,6 +12,7 @@ import {
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ActiveCard, BatchBadges } from "@/components/import/active-card";
+import { DeezerSearch } from "@/components/import/deezer-search";
 import { JobList } from "@/components/import/job-list";
 import { ParsePreview } from "@/components/import/parse-preview";
 import {
@@ -94,6 +95,17 @@ export function ImportView({ playlists }: { playlists: Playlist[] }) {
 
   return (
     <div className="flex flex-col gap-8 px-4 pb-10 sm:px-6">
+      <section className="flex flex-col gap-3" aria-labelledby="find-one-song">
+        <h2 id="find-one-song" className="text-sm font-semibold">
+          Find one song
+        </h2>
+        <DeezerSearch
+          onDownload={async (t) => {
+            await submit({ tracks: [{ id: t.id, artist: t.artist, title: t.title }] });
+          }}
+        />
+      </section>
+
       {/* ── Step 1 · Source ─────────────────────────────────────────── */}
       <section className="flex flex-col gap-3">
         <StepHeading n={1} title="Paste or drop your list" />

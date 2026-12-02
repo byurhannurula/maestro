@@ -51,7 +51,8 @@ export function useImportBatches() {
   useAdaptivePoll(refresh, 1500, 6000);
 
   async function submit(body: {
-    text: string;
+    text?: string;
+    tracks?: { id: string; artist: string; title: string }[];
     playlistId?: string;
     playlistName?: string;
   }): Promise<string> {

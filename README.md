@@ -43,6 +43,8 @@ Navidrome web UI, or any Subsonic app.
 - **Import** — paste or drop a `.txt` / `.csv` (`Artist - Title` per line). Each track is fetched
   via the download backend, scanned into Navidrome, matched, and added to a chosen playlist. Live
   per-row status, persisted history, and a manual "needs review" picker for ambiguous matches.
+  _Find one song_: type a name, play the 30-second Deezer preview, and download that exact track
+  without opening the download backend's UI.
 - **Playlists** — create, open (scoped in All Songs), delete; add/remove tracks; live in the sidebar.
 - **Cleanup** — two modes. _Never played_: dead weight, with an age cutoff (default 30d, tunable) so
   fresh imports aren't flagged. _Duplicates_: groups copies of the same track (conservative /

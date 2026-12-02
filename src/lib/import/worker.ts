@@ -75,7 +75,8 @@ async function downloadJobTrack(job: ImportBatch["jobs"][number]): Promise<boole
 async function searchAndDownload(batch: ImportBatch): Promise<void> {
   for (const job of batch.jobs) {
     if (job.status !== "queued") continue;
-    const found = await searchJobTrack(job);
+    // Jobs from the Deezer search box arrive with the exact track already picked.
+    const found = job.deezer ? true : await searchJobTrack(job);
     if (!found) continue;
     await downloadJobTrack(job);
   }
